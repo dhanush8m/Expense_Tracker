@@ -42,3 +42,8 @@ desktop.ini
 *.sublime-project
 *.swp
 *.swo
+
+# Local personal notes
+Tracker.txt
+
+

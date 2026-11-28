@@ -178,4 +178,14 @@ SOCIALACCOUNT_PROVIDERS = {
     }
 }
 
+# AI Financial Assistant Configuration (secrets loaded from .env)
+AI_API_KEY = os.getenv('AI_API_KEY', '').strip()
+AI_PROVIDER = os.getenv('AI_PROVIDER', '').strip().lower()
+AI_MODEL = os.getenv('AI_MODEL', '').strip()
+try:
+    AI_TIMEOUT_SECONDS = int(os.getenv('AI_TIMEOUT_SECONDS', '15'))
+except ValueError:
+    AI_TIMEOUT_SECONDS = 15
+
+
 

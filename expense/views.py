@@ -1,15 +1,22 @@
 import calendar
 import json
+import logging
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.db import DatabaseError
 from django.db.models import Q, Sum, Count
+from django.http import JsonResponse
 from django.utils import timezone
 
 from .models import Expense, Category, Income, Budget
 from .forms import RegisterForm, LoginForm, ExpenseForm, IncomeForm, CategoryForm, BudgetForm
+from .services.finance_query_service import execute_financial_query
+from .services.ai_service import generate_grounded_reply
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -986,6 +993,90 @@ def reports_view(request):
         'monthly_expense_json': json.dumps(monthly_expense_data),
     }
     return render(request, 'reports/reports.html', context)
+
+
+# ---------------------------------------------------------------------------
+# AI Financial Assistant API Views
+# ---------------------------------------------------------------------------
+
+def chat_api_view(request):
+    """
+    Authenticated JSON endpoint for the AI Financial Assistant.
+    - GET: returns current session chat history for the logged-in user.
+    - POST: parses question, calculates verified user-scoped data, and returns AI reply.
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Authentication required. Please log in.'}, status=401)
+
+    if request.method == 'GET':
+        return JsonResponse({'history': request.session.get('chat_history', [])})
+
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Method not allowed.'}, status=405)
+
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({'error': 'Invalid request payload.'}, status=400)
+
+    message = str(payload.get('message', '')).strip()
+    if not message:
+        return JsonResponse({'error': 'Please enter a question before sending.'}, status=400)
+    if len(message) > 500:
+        return JsonResponse({'error': 'Question is too long. Please keep it under 500 characters.'}, status=400)
+
+    history = list(request.session.get('chat_history', []))
+    chat_context = dict(request.session.get('chat_context', {}))
+
+    try:
+        query_result, updated_context = execute_financial_query(request.user, message, chat_context)
+        ai_result = generate_grounded_reply(message, query_result, history)
+    except DatabaseError:
+        logger.exception("Database error in chat_api_view for user_id=%s", request.user.id)
+        return JsonResponse(
+            {'error': 'Unable to read your expense records right now. Please try again.'},
+            status=500,
+        )
+    except Exception:
+        logger.exception("Unexpected error in chat_api_view for user_id=%s", request.user.id)
+        return JsonResponse(
+            {'error': 'Something went wrong while analyzing your finances. Please try again.'},
+            status=500,
+        )
+
+    reply_text = ai_result['reply']
+    history.append({'role': 'user', 'content': message})
+    history.append({'role': 'assistant', 'content': reply_text, 'notice': ai_result.get('notice')})
+    # Cap session memory to last 16 messages (8 conversation turns)
+    history = history[-16:]
+
+    request.session['chat_history'] = history
+    request.session['chat_context'] = updated_context
+    request.session.modified = True
+
+    return JsonResponse({
+        'reply': reply_text,
+        'used_ai': ai_result.get('used_ai', False),
+        'notice': ai_result.get('notice'),
+        'history': history,
+    })
+
+
+def chat_clear_view(request):
+    """
+    Clears the authenticated user's session chat history and follow-up context.
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Authentication required. Please log in.'}, status=401)
+
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Method not allowed.'}, status=405)
+
+    request.session.pop('chat_history', None)
+    request.session.pop('chat_context', None)
+    request.session.modified = True
+    return JsonResponse({'ok': True})
+
 
 
 

@@ -1,0 +1,1 @@
+For texting purpose Instead of adding the chat bot the main website, create a pyside pyQt window so that i can test it here only. Later on i can add to the main Website.

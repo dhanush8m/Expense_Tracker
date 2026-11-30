@@ -42,8 +42,4 @@ urlpatterns = [
 
     # Reports & Analytics (Phase 12)
     path('reports/', views.reports_view, name='reports'),
-
-    # AI Financial Assistant API
-    path('api/chat/', views.chat_api_view, name='chat_api'),
-    path('api/chat/clear/', views.chat_clear_view, name='chat_clear'),
 ]

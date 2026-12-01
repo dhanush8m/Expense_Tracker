@@ -21,27 +21,32 @@ STRICT RULES:
 """
 
 
+GEMINI_FALLBACK_MODELS = [
+    'gemini-flash-lite-latest',
+    'gemini-3.5-flash-lite',
+    'gemini-3.8-flash',
+    'gemini-flash-latest',
+]
+
+
 def _resolve_provider_and_model(api_key: str, configured_provider: str, configured_model: str) -> tuple[str, str]:
     provider = configured_provider
     if not provider:
-        if api_key.startswith('AQ.'):
-            provider = 'vertex'
-        elif api_key.startswith('AIza'):
-            provider = 'gemini'
-        elif api_key.startswith('gsk_'):
+        if api_key.startswith('gsk_'):
             provider = 'groq'
         elif api_key.startswith('sk-'):
             provider = 'openai'
         else:
+            # Both AIza... and AQ... keys from Google AI Studio work via Gemini v1beta
             provider = 'gemini'
 
     default_models = {
-        'gemini': 'gemini-2.5-flash',
-        'vertex': 'gemini-2.5-flash',
+        'gemini': GEMINI_FALLBACK_MODELS[0],
+        'vertex': GEMINI_FALLBACK_MODELS[0],
         'openai': 'gpt-4o-mini',
         'groq': 'llama-3.3-70b-versatile',
     }
-    model = configured_model or default_models.get(provider, 'gemini-2.5-flash')
+    model = configured_model or default_models.get(provider, GEMINI_FALLBACK_MODELS[0])
     return provider, model
 
 
@@ -49,7 +54,7 @@ def format_deterministic_reply(data: dict) -> str:
     """Format verified Django ORM / embedding retrieval results without hallucination."""
     intent = data.get('intent')
 
-    if intent in {'unsupported', 'recurring_expenses'}:
+    if intent in {'greeting', 'thank_you', 'farewell', 'unsupported', 'recurring_expenses'}:
         return data.get('message', "I don't have enough data in this application to answer that.")
 
     # ── Income Overview / Recent Income / Income Sources ──────────────────
@@ -303,7 +308,7 @@ def generate_grounded_reply(user_message: str, query_result: dict, history: list
     """Generate a grounded reply using the AI provider, falling back to verified deterministic text."""
     intent = query_result.get('intent')
 
-    if intent in {'unsupported', 'recurring_expenses'} or query_result.get('no_match') or query_result.get('no_data'):
+    if intent in {'greeting', 'thank_you', 'farewell', 'unsupported', 'recurring_expenses'} or query_result.get('no_match') or query_result.get('no_data'):
         return {'reply': format_deterministic_reply(query_result), 'used_ai': False}
 
     api_key = getattr(settings, 'AI_API_KEY', '')
@@ -329,21 +334,39 @@ def generate_grounded_reply(user_message: str, query_result: dict, history: list
             reply = _call_openai_compatible(
                 'https://api.openai.com/v1/chat/completions', api_key, model, user_prompt, history, timeout
             )
-        elif provider == 'groq':
+            return {'reply': reply, 'used_ai': True, 'model': model}
+        if provider == 'groq':
             reply = _call_openai_compatible(
                 'https://api.groq.com/openai/v1/chat/completions', api_key, model, user_prompt, history, timeout
             )
-        elif provider == 'vertex':
-            reply = _call_gemini(
-                api_key, model, user_prompt, history, timeout,
-                'https://aiplatform.googleapis.com/v1/publishers/google/models',
-            )
-        else:
-            reply = _call_gemini(
-                api_key, model, user_prompt, history, timeout,
-                'https://generativelanguage.googleapis.com/v1beta/models',
-            )
-        return {'reply': reply, 'used_ai': True}
+            return {'reply': reply, 'used_ai': True, 'model': model}
+
+        endpoint_base = (
+            'https://aiplatform.googleapis.com/v1/publishers/google/models'
+            if provider == 'vertex'
+            else 'https://generativelanguage.googleapis.com/v1beta/models'
+        )
+        candidate_models = [model] + [m for m in GEMINI_FALLBACK_MODELS if m != model]
+        last_exc = None
+        for candidate in candidate_models:
+            try:
+                reply = _call_gemini(api_key, candidate, user_prompt, history, timeout, endpoint_base)
+                return {'reply': reply, 'used_ai': True, 'model': candidate}
+            except requests.HTTPError as exc:
+                status_code = exc.response.status_code if exc.response is not None else None
+                last_exc = exc
+                if status_code in (404, 429, 503):
+                    logger.warning("Gemini model %s returned HTTP %s; trying fallback model", candidate, status_code)
+                    continue
+                raise
+            except requests.Timeout as exc:
+                last_exc = exc
+                logger.warning("Gemini model %s timed out; trying fallback model", candidate)
+                continue
+
+        if last_exc is not None:
+            raise last_exc
+        raise ValueError("No Gemini model succeeded")
 
     except requests.Timeout:
         logger.warning("AI provider request timed out (%s)", provider)

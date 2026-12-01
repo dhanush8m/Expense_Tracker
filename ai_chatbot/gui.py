@@ -83,6 +83,7 @@ class ChatQueryWorker(QThread):
                 "message": self.message,
                 "reply": ai_result["reply"],
                 "used_ai": ai_result.get("used_ai", False),
+                "model": ai_result.get("model"),
                 "notice": ai_result.get("notice"),
                 "query_result": query_result,
                 "updated_context": updated_context,
@@ -466,7 +467,7 @@ class ChatbotTesterWindow(QMainWindow):
         self.chat_history.append({"role": "assistant", "content": payload["reply"]})
         self.chat_history = self.chat_history[-16:]
 
-        mode = "Live AI" if payload["used_ai"] else "Verified Hybrid Engine"
+        mode = f"Live AI ({payload['model']})" if payload["used_ai"] else "Verified Hybrid Engine"
         if payload.get("notice"):
             mode = f"{mode} ({payload['notice']})"
 
@@ -569,6 +570,14 @@ class ChatbotTesterWindow(QMainWindow):
             "Recurring schema guard",
             res_rec.get("intent") == "recurring_expenses" and res_rec.get("no_recurring_feature") is True,
             f"intent={res_rec.get('intent')}",
+        ))
+
+        # 9. Time-based greeting
+        res_hi, _ = execute_financial_query(user, "Hello", {})
+        checks.append((
+            "Time-based greeting",
+            res_hi.get("intent") == "greeting" and res_hi.get("greeting") in {"Good Morning", "Good Afternoon", "Good Evening"},
+            f"greeting={res_hi.get('greeting')}",
         ))
 
         passed = sum(1 for _, ok, _ in checks if ok)

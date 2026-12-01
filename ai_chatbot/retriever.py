@@ -8,6 +8,7 @@ in Python Decimal / Django ORM before being handed to the AI explainer.
 """
 
 import calendar
+import random
 import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -264,6 +265,53 @@ def _is_unsupported_question(text: str) -> bool:
     return any(re.search(pat, lower) for pat in UNSUPPORTED_PATTERNS)
 
 
+GREETING_PATTERN = re.compile(
+    r'^(?:hi+|hello+|hey+|hlo|helo|hola|namaste|gm|ga|ge|gn|greetings|'
+    r'good\s+(?:morning|afternoon|evening|night))'
+    r'(?:\s+(?:there|assistant|bot|buddy|friend))?[!.,?\s]*$',
+    re.IGNORECASE,
+)
+
+THANK_YOU_PATTERN = re.compile(
+    r'^(?:thanks?(?:\s+(?:you|a\s+lot|so\s+much))?|thank\s*you(?:\s+(?:so\s+much|very\s+much))?|thx|ty|tysm)'
+    r'(?:\s+(?:assistant|bot|buddy|friend))?[!.,?\s]*$',
+    re.IGNORECASE,
+)
+
+FAREWELL_PATTERN = re.compile(
+    r'^(?:(?:thanks?|thank\s*you)[,\s]+)?'
+    r'(?:bye+|good\s*bye+|bye\s*bye+|see\s*(?:you|ya)(?:\s+(?:later|soon))?|cya|catch\s+you\s+later|take\s+care|tata)'
+    r'(?:\s+(?:assistant|bot|buddy|friend|for\s+now))?[!.,?\s]*$',
+    re.IGNORECASE,
+)
+
+THANK_YOU_REPLIES = [
+    "Thanks for stopping by! 💸 Try not to spend too much while I'm gone. 😂",
+    "You're welcome! 😎 Now go save some money… or at least pretend to. 😂",
+    "Anytime! 💰 Your wallet and I are always here for you.",
+    "Glad I could help! 📊 Your expenses are officially under investigation. 🕵️😂",
+    "Thanks for chatting! 💸 Remember: small expenses also have big dreams. 😂",
+]
+
+FAREWELL_REPLIES = [
+    "Bye! 👋 Spend wisely… or at least let me know where it went. 😂",
+    "See you later! 💰 May your expenses be low and your savings high! 📈",
+    "Bye for now! 👋 Your wallet deserves a peaceful night. 😂💸",
+    "Catch you later! 😎 Don't give your bank account any surprises. 😂",
+    "Goodbye! 👋 I'll be here when your next expense needs explaining. 😏💸",
+]
+
+
+def get_time_based_greeting(hour: int | None = None) -> str:
+    """Return Good Morning / Good Afternoon / Good Evening based on local hour (0-23)."""
+    current_hour = datetime.now().hour if hour is None else hour
+    if 5 <= current_hour < 12:
+        return 'Good Morning'
+    if 12 <= current_hour < 17:
+        return 'Good Afternoon'
+    return 'Good Evening'
+
+
 def _filter_by_period(qs, period: dict | None):
     if not period:
         return qs
@@ -323,6 +371,15 @@ def _resolve_plan(message: str, user, session_context: dict, index: HybridSemant
     """
     today = timezone.now().date()
     lower = message.lower().strip()
+
+    if GREETING_PATTERN.match(lower):
+        return {'intent': 'greeting'}, {'strategy': 'rule_greeting'}
+
+    if FAREWELL_PATTERN.match(lower):
+        return {'intent': 'farewell'}, {'strategy': 'rule_farewell'}
+
+    if THANK_YOU_PATTERN.match(lower):
+        return {'intent': 'thank_you'}, {'strategy': 'rule_thank_you'}
 
     if _is_unsupported_question(lower):
         return {'intent': 'unsupported'}, {'strategy': 'rule_unsupported_guard'}
@@ -502,6 +559,35 @@ def execute_financial_query(user, message: str, session_context: dict | None = N
         'last_merchant': plan.get('merchant'),
         'last_period': _serialize_period(plan.get('period')),
     }
+
+    if intent == 'greeting':
+        greeting = get_time_based_greeting()
+        return {
+            'intent': 'greeting',
+            'supported': True,
+            'greeting': greeting,
+            'retrieval': retrieval_meta,
+            'message': (
+                f"{greeting}, {user.username}! How can I help with your Expense Tracker today? "
+                "You can ask about your incomes, recent expenses, sources, spending by category, or budgets."
+            ),
+        }, original_ctx
+
+    if intent == 'thank_you':
+        return {
+            'intent': 'thank_you',
+            'supported': True,
+            'retrieval': retrieval_meta,
+            'message': random.choice(THANK_YOU_REPLIES),
+        }, original_ctx
+
+    if intent == 'farewell':
+        return {
+            'intent': 'farewell',
+            'supported': True,
+            'retrieval': retrieval_meta,
+            'message': random.choice(FAREWELL_REPLIES),
+        }, original_ctx
 
     if intent == 'unsupported':
         return {

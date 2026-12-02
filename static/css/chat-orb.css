@@ -1,0 +1,204 @@
+/* AI Thinking Orb & Word Reveal Animations (adapted for ExpenseWise Vanilla JS + Tailwind) */
+
+@keyframes mo-dot {
+  0%, 80%, 100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes mo-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mo-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes mo-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mo-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes mo-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes mo-pulse-ring {
+  0% {
+    opacity: 0.55;
+    transform: translate(-50%, -50%) scale(0.82);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.45);
+  }
+}
+
+.mo-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 12px 12px;
+  border-radius: 20px;
+  background: radial-gradient(circle at 50% 42%, rgba(16, 185, 129, 0.16) 0%, rgba(15, 23, 42, 0.96) 68%, #070b14 100%);
+  border: 1px solid rgba(52, 211, 153, 0.22);
+  box-shadow: 0 10px 30px rgba(2, 6, 23, 0.35);
+  overflow: hidden;
+  animation: mo-fade-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mo-orb-wrap {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mo-orb-canvas {
+  width: 132px;
+  height: 132px;
+  display: block;
+}
+
+.mo-pulse-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 96px;
+  height: 96px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(52, 211, 153, 0.65);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.mo-pulse-ring.is-pulsing {
+  animation: mo-pulse-ring 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mo-status-row {
+  position: relative;
+  height: 22px;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.mo-lab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #e2e8f0;
+}
+
+.mo-lab.mo-in {
+  animation: mo-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mo-lab.mo-done {
+  color: #34d399;
+}
+
+.mo-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mo-dots i {
+  display: inline-block;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 9999px;
+  background-color: #34d399;
+  font-style: normal;
+  animation: mo-dot 1.2s infinite ease-in-out both;
+}
+
+.mo-dots i:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.mo-dots i:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+/* Word-by-word reveal for AI answer */
+.mo-w {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(4px);
+  filter: blur(4px);
+  transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              filter 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mo-w.mo-w-visible {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+
+.mo-form-shake {
+  animation: mo-shake 0.26s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mo-w {
+    transform: none;
+    filter: none;
+    transition: opacity 0.2s ease;
+  }
+  .mo-dots i {
+    animation: none;
+    opacity: 0.8;
+  }
+}

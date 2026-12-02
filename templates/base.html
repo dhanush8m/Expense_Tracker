@@ -200,6 +200,7 @@
             border-color: rgba(245, 158, 11, 0.3) !important;
         }
     </style>
+    <link rel="stylesheet" href="{% static 'css/chat-orb.css' %}?v=1">
     {% block extra_head %}{% endblock %}
 </head>
 <body class="{% block body_class %}bg-[#f8fafc] text-slate-800 antialiased min-h-screen flex flex-col justify-between selection:bg-slate-900 selection:text-white{% endblock %}">
@@ -275,7 +276,7 @@
     <!-- Reusable Vanilla JavaScript -->
     <script src="{% static 'js/main.js' %}?v=4"></script>
     {% if user.is_authenticated %}
-    <script src="{% static 'js/chat.js' %}?v=2"></script>
+    <script src="{% static 'js/chat.js' %}?v=5"></script>
     {% endif %}
     {% block extra_js %}{% endblock %}
 </body>
